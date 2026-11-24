@@ -223,7 +223,8 @@ class DnsVpnService : VpnService() {
 
                 val packet = packetBuffer.copyOf(packetLength)
 
-                val query = DnsPacket.parseIpv4UdpDns(packet)
+                // Rozpoznaj zapytanie DNS IPv4 lub IPv6.
+                val query = DnsPacket.parseUdpDns(packet)
                     ?: continue
 
                 if (!activeRequests.tryAcquire()) {
@@ -273,11 +274,12 @@ class DnsVpnService : VpnService() {
                 query.dnsMessage
             )
 
-            val responsePacket =
-                DnsPacket.buildIpv4UdpDnsResponse(
-                    query = query,
-                    dnsResponse = dnsResponse
-                )
+            // Format odpowiedzi jest dobierany na podstawie
+            // długości adresów IP zapytania.
+            val responsePacket = DnsPacket.buildUdpDnsResponse(
+                query = query,
+                dnsResponse = dnsResponse
+            )
 
             synchronized(writeLock) {
                 if (
