@@ -11,6 +11,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.TimeUnit
 import javax.net.SocketFactory
@@ -36,43 +37,82 @@ class DohResolver(
             ?: throw IllegalArgumentException("Invalid DoH endpoint")
 
         val protectedSocketFactory = object : SocketFactory() {
+
             private val delegate = SocketFactory.getDefault()
 
-            private fun protect(socket: Socket): Socket {
+            private fun createProtectedSocket(): Socket {
+                val socket = delegate.createSocket()
+
                 if (!vpnService.protect(socket)) {
                     socket.close()
-                    throw IOException("Unable to protect DoH socket from VPN routing")
+                    throw IOException(
+                        "Unable to protect DoH socket from VPN routing"
+                    )
                 }
+
                 return socket
             }
 
-            override fun createSocket(): Socket =
-                protect(delegate.createSocket())
+            private fun connectSocket(
+                address: InetSocketAddress,
+                localAddress: InetSocketAddress? = null
+            ): Socket {
+                val socket = createProtectedSocket()
 
-            override fun createSocket(host: String, port: Int): Socket =
-                protect(delegate.createSocket(host, port))
+                try {
+                    if (localAddress != null) {
+                        socket.bind(localAddress)
+                    }
+
+                    socket.connect(address, 10_000)
+                    return socket
+                } catch (exception: Exception) {
+                    socket.close()
+                    throw exception
+                }
+            }
+
+            override fun createSocket(): Socket {
+                return createProtectedSocket()
+            }
+
+            override fun createSocket(
+                host: String,
+                port: Int
+            ): Socket {
+                return connectSocket(InetSocketAddress(host, port))
+            }
 
             override fun createSocket(
                 host: String,
                 port: Int,
                 localHost: InetAddress,
                 localPort: Int
-            ): Socket =
-                protect(delegate.createSocket(host, port, localHost, localPort))
+            ): Socket {
+                return connectSocket(
+                    InetSocketAddress(host, port),
+                    InetSocketAddress(localHost, localPort)
+                )
+            }
 
             override fun createSocket(
                 host: InetAddress,
                 port: Int
-            ): Socket =
-                protect(delegate.createSocket(host, port))
+            ): Socket {
+                return connectSocket(InetSocketAddress(host, port))
+            }
 
             override fun createSocket(
                 address: InetAddress,
                 port: Int,
                 localAddress: InetAddress,
                 localPort: Int
-            ): Socket =
-                protect(delegate.createSocket(address, port, localAddress, localPort))
+            ): Socket {
+                return connectSocket(
+                    InetSocketAddress(address, port),
+                    InetSocketAddress(localAddress, localPort)
+                )
+            }
         }
 
         client = OkHttpClient.Builder()
@@ -108,11 +148,15 @@ class DohResolver(
 
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    throw IOException("DoH server returned HTTP ${response.code}")
+                    throw IOException(
+                        "DoH server returned HTTP ${response.code}"
+                    )
                 }
 
                 val body = response.body
-                    ?: throw IOException("DoH server returned an empty response")
+                    ?: throw IOException(
+                        "DoH server returned an empty response"
+                    )
 
                 val responseBytes = body.bytes()
 
@@ -133,7 +177,9 @@ class DohResolver(
                 }
 
                 if ((responseBytes[2].toInt() and 0x80) == 0) {
-                    throw IOException("Upstream returned a DNS query instead of a response")
+                    throw IOException(
+                        "Upstream returned a DNS query instead of a response"
+                    )
                 }
 
                 responseBytes
@@ -147,6 +193,7 @@ class DohResolver(
 
     companion object {
         private const val DNS_HEADER_SIZE = 12
-        private val DNS_MEDIA_TYPE = "application/dns-message".toMediaType()
+        private val DNS_MEDIA_TYPE =
+            "application/dns-message".toMediaType()
     }
 }
