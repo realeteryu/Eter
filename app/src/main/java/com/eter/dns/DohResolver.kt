@@ -11,13 +11,11 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.Socket
+import java.net.URI
 import java.util.concurrent.TimeUnit
-import javax.net.SocketFactory
 
 class DohResolver(
-    private val vpnService: VpnService,
+    @Suppress("UNUSED_PARAMETER") vpnService: VpnService,
     private val dohUrl: String,
     private val bootstrapAddresses: List<InetAddress>
 ) : DnsResolver {
@@ -33,90 +31,10 @@ class DohResolver(
             "At least one bootstrap address is required"
         }
 
-        val endpointHost = java.net.URI(dohUrl).host
+        val endpointHost = URI(dohUrl).host
             ?: throw IllegalArgumentException("Invalid DoH endpoint")
 
-        val protectedSocketFactory = object : SocketFactory() {
-
-            private val delegate = SocketFactory.getDefault()
-
-            private fun createProtectedSocket(): Socket {
-                val socket = delegate.createSocket()
-
-                if (!vpnService.protect(socket)) {
-                    socket.close()
-                    throw IOException(
-                        "Unable to protect DoH socket from VPN routing"
-                    )
-                }
-
-                return socket
-            }
-
-            private fun connectSocket(
-                address: InetSocketAddress,
-                localAddress: InetSocketAddress? = null
-            ): Socket {
-                val socket = createProtectedSocket()
-
-                try {
-                    if (localAddress != null) {
-                        socket.bind(localAddress)
-                    }
-
-                    socket.connect(address, 10_000)
-                    return socket
-                } catch (exception: Exception) {
-                    socket.close()
-                    throw exception
-                }
-            }
-
-            override fun createSocket(): Socket {
-                return createProtectedSocket()
-            }
-
-            override fun createSocket(
-                host: String,
-                port: Int
-            ): Socket {
-                return connectSocket(InetSocketAddress(host, port))
-            }
-
-            override fun createSocket(
-                host: String,
-                port: Int,
-                localHost: InetAddress,
-                localPort: Int
-            ): Socket {
-                return connectSocket(
-                    InetSocketAddress(host, port),
-                    InetSocketAddress(localHost, localPort)
-                )
-            }
-
-            override fun createSocket(
-                host: InetAddress,
-                port: Int
-            ): Socket {
-                return connectSocket(InetSocketAddress(host, port))
-            }
-
-            override fun createSocket(
-                address: InetAddress,
-                port: Int,
-                localAddress: InetAddress,
-                localPort: Int
-            ): Socket {
-                return connectSocket(
-                    InetSocketAddress(address, port),
-                    InetSocketAddress(localAddress, localPort)
-                )
-            }
-        }
-
         client = OkHttpClient.Builder()
-            .socketFactory(protectedSocketFactory)
             .dns(object : Dns {
                 override fun lookup(hostname: String): List<InetAddress> {
                     return if (hostname.equals(endpointHost, ignoreCase = true)) {
@@ -193,6 +111,7 @@ class DohResolver(
 
     companion object {
         private const val DNS_HEADER_SIZE = 12
+
         private val DNS_MEDIA_TYPE =
             "application/dns-message".toMediaType()
     }
