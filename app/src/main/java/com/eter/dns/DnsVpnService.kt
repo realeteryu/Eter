@@ -53,8 +53,12 @@ class DnsVpnService : VpnService() {
                 return START_NOT_STICKY
             }
 
-            ACTION_START, null -> {
+            ACTION_START, VpnService.SERVICE_INTERFACE, null -> {
                 startVpnService(startId)
+            }
+
+            else -> {
+                Log.w(TAG, "Unknown service action: ${intent.action}")
             }
         }
 
