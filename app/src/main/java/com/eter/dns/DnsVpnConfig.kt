@@ -1,9 +1,10 @@
 package com.eter.dns
 
+import android.net.VpnService
+
 /**
  * Konfiguracja adresów wirtualnego interfejsu DNS-only VPN.
  *
- * Ruch kierowany jest wyłącznie do wirtualnego serwera DNS.
  * Nie ustawiamy domyślnej trasy dla całego Internetu.
  */
 object DnsVpnConfig {
@@ -15,19 +16,32 @@ object DnsVpnConfig {
 
     /**
      * Wirtualny adres serwera DNS widoczny dla Androida.
-     *
-     * Pakiety DNS kierowane na ten adres będą odbierane
-     * przez usługę VPN.
      */
     const val VIRTUAL_DNS_ADDRESS = "10.111.222.2"
 
-    /**
-     * Długość prefiksu adresu interfejsu.
-     */
     const val VPN_INTERFACE_PREFIX = 32
+    const val DNS_ROUTE_PREFIX = 32
 
     /**
-     * Długość prefiksu trasy do wirtualnego DNS.
+     * Przygotowuje konfigurację interfejsu VPN.
+     *
+     * Ruch kierowany jest wyłącznie do wirtualnego
+     * adresu DNS.
      */
-    const val DNS_ROUTE_PREFIX = 32
+    fun createBuilder(
+        service: VpnService
+    ): VpnService.Builder {
+
+        return service.Builder()
+            .setSession("Eter")
+            .addAddress(
+                VPN_INTERFACE_ADDRESS,
+                VPN_INTERFACE_PREFIX
+            )
+            .addDnsServer(VIRTUAL_DNS_ADDRESS)
+            .addRoute(
+                VIRTUAL_DNS_ADDRESS,
+                DNS_ROUTE_PREFIX
+            )
+    }
 }
