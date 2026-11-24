@@ -20,16 +20,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.concurrent.Semaphore
+import kotlin.coroutines.coroutineContext
 
 class DnsVpnService : VpnService() {
 
     @Volatile
     private var running = false
 
+    private val lifecycleLock = Any()
     private val writeLock = Any()
+
+    private var generation = 0L
 
     private var serviceScope: CoroutineScope? = null
     private var vpnJob: Job? = null
@@ -49,79 +54,99 @@ class DnsVpnService : VpnService() {
             }
 
             ACTION_START, null -> {
-                if (vpnJob?.isActive != true) {
-                    startVpnService()
-                }
+                startVpnService(startId)
             }
         }
 
         return START_NOT_STICKY
     }
 
-    private fun startVpnService() {
+    private fun startVpnService(startId: Int) {
         try {
             startForegroundCompat()
 
-            DnsVpnState.setStatus("Starting...")
+            synchronized(lifecycleLock) {
+                if (vpnJob?.isActive == true) {
+                    return
+                }
 
-            val scope = CoroutineScope(
-                SupervisorJob() + Dispatchers.IO
-            )
+                generation += 1
+                val sessionId = generation
 
-            serviceScope = scope
+                DnsVpnState.setStatus("Starting...")
 
-            vpnJob = scope.launch {
-                startVpn(scope)
+                val scope = CoroutineScope(
+                    SupervisorJob() + Dispatchers.IO
+                )
+
+                serviceScope = scope
+
+                vpnJob = scope.launch {
+                    startVpn(
+                        scope = scope,
+                        sessionId = sessionId,
+                        startId = startId
+                    )
+                }
             }
-
         } catch (exception: Exception) {
             Log.e(TAG, "Unable to start VPN service", exception)
             DnsVpnState.setStatus("Error")
             stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            stopSelfResult(startId)
         }
     }
 
-    private suspend fun startVpn(scope: CoroutineScope) {
+    private suspend fun startVpn(
+        scope: CoroutineScope,
+        sessionId: Long,
+        startId: Int
+    ) {
         var createdResolver: DohResolver? = null
         var createdInterface: ParcelFileDescriptor? = null
 
         try {
             createdResolver = DohResolverFactory.create(this)
 
-            createdInterface = DnsVpnConfig
-                .createBuilder(this)
-                .establish()
-                ?: throw IOException(
-                    "Unable to establish VPN interface"
-                )
+            coroutineContext.ensureActive()
 
-            resolver = createdResolver
-            vpnInterface = createdInterface
+            synchronized(lifecycleLock) {
+                if (generation != sessionId) {
+                    throw CancellationException(
+                        "VPN session is no longer active"
+                    )
+                }
 
-            running = true
-            DnsVpnState.setStatus("Connected")
+                createdInterface = DnsVpnConfig
+                    .createBuilder(this)
+                    .establish()
+                    ?: throw IOException(
+                        "Unable to establish VPN interface"
+                    )
+
+                resolver = createdResolver
+                vpnInterface = createdInterface
+                running = true
+
+                DnsVpnState.setStatus("Connected")
+            }
 
             processPackets(
-                descriptor = createdInterface,
+                descriptor = createdInterface
+                    ?: throw IOException("VPN interface unavailable"),
                 dohResolver = createdResolver,
                 scope = scope
             )
-
         } catch (exception: CancellationException) {
             throw exception
-
         } catch (exception: Exception) {
-            if (running) {
+            if (isCurrentSession(sessionId)) {
                 Log.e(TAG, "VPN operation failed", exception)
                 DnsVpnState.setStatus("Error")
             } else {
                 Log.d(TAG, "VPN stopped during packet processing")
             }
-
         } finally {
-            running = false
-
             createdResolver?.close()
 
             try {
@@ -130,28 +155,41 @@ class DnsVpnService : VpnService() {
                 Log.w(TAG, "Unable to close VPN interface", exception)
             }
 
-            if (resolver === createdResolver) {
-                resolver = null
-            }
-
-            if (vpnInterface === createdInterface) {
-                vpnInterface = null
-            }
-
-            if (serviceScope === scope) {
+            synchronized(lifecycleLock) {
                 if (
-                    DnsVpnState.status.value == "Connected" ||
-                    DnsVpnState.status.value == "Starting..."
+                    generation == sessionId &&
+                    serviceScope === scope
                 ) {
-                    DnsVpnState.setStatus("Disconnected")
+                    running = false
+
+                    if (resolver === createdResolver) {
+                        resolver = null
+                    }
+
+                    if (vpnInterface === createdInterface) {
+                        vpnInterface = null
+                    }
+
+                    if (
+                        DnsVpnState.status.value == "Connected" ||
+                        DnsVpnState.status.value == "Starting..."
+                    ) {
+                        DnsVpnState.setStatus("Disconnected")
+                    }
+
+                    serviceScope = null
+                    vpnJob = null
+
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelfResult(startId)
                 }
-
-                serviceScope = null
-                vpnJob = null
-
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
             }
+        }
+    }
+
+    private fun isCurrentSession(sessionId: Long): Boolean {
+        return synchronized(lifecycleLock) {
+            generation == sessionId
         }
     }
 
@@ -223,7 +261,6 @@ class DnsVpnService : VpnService() {
 
                 val packet = packetBuffer.copyOf(packetLength)
 
-                // Rozpoznaj zapytanie DNS IPv4 lub IPv6.
                 val query = DnsPacket.parseUdpDns(packet)
                     ?: continue
 
@@ -243,7 +280,6 @@ class DnsVpnService : VpnService() {
                 requestJob.invokeOnCompletion {
                     activeRequests.release()
                 }
-
             } catch (exception: ErrnoException) {
                 if (!running) {
                     break
@@ -274,8 +310,6 @@ class DnsVpnService : VpnService() {
                 query.dnsMessage
             )
 
-            // Format odpowiedzi jest dobierany na podstawie
-            // długości adresów IP zapytania.
             val responsePacket = DnsPacket.buildUdpDnsResponse(
                 query = query,
                 dnsResponse = dnsResponse
@@ -294,10 +328,8 @@ class DnsVpnService : VpnService() {
                     )
                 }
             }
-
         } catch (exception: CancellationException) {
             throw exception
-
         } catch (exception: Exception) {
             Log.w(TAG, "DNS request failed", exception)
         }
@@ -367,26 +399,33 @@ class DnsVpnService : VpnService() {
     }
 
     private fun stopVpn() {
-        running = false
+        val scopeToCancel: CoroutineScope?
+        val interfaceToClose: ParcelFileDescriptor?
 
-        DnsVpnState.setStatus("Disconnected")
+        synchronized(lifecycleLock) {
+            generation += 1
+            running = false
 
-        serviceScope?.cancel()
-        serviceScope = null
+            DnsVpnState.setStatus("Disconnected")
 
-        vpnJob?.cancel()
-        vpnJob = null
+            scopeToCancel = serviceScope
+            serviceScope = null
 
-        resolver?.close()
-        resolver = null
+            vpnJob = null
+
+            interfaceToClose = vpnInterface
+            vpnInterface = null
+
+            resolver = null
+        }
+
+        scopeToCancel?.cancel()
 
         try {
-            vpnInterface?.close()
+            interfaceToClose?.close()
         } catch (exception: IOException) {
             Log.w(TAG, "Unable to close VPN interface", exception)
         }
-
-        vpnInterface = null
 
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -398,25 +437,7 @@ class DnsVpnService : VpnService() {
     }
 
     override fun onDestroy() {
-        running = false
-
-        serviceScope?.cancel()
-        serviceScope = null
-
-        vpnJob?.cancel()
-        vpnJob = null
-
-        resolver?.close()
-        resolver = null
-
-        try {
-            vpnInterface?.close()
-        } catch (exception: IOException) {
-            Log.w(TAG, "Unable to close VPN interface", exception)
-        }
-
-        vpnInterface = null
-
+        stopVpn()
         super.onDestroy()
     }
 
