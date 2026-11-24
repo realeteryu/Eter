@@ -1,7 +1,5 @@
 package com.eter.dns
 
-import android.content.Context
-import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -29,6 +27,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -43,9 +42,6 @@ private val EterCyan = Color(0xFF00F0FF)
 private val EterText = Color(0xFFE0E0E0)
 private val EterMuted = Color(0xFF777788)
 
-private const val PREFS_NAME = "eter_settings"
-private const val PREF_DOH_URL = "doh_url"
-
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,26 +49,19 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme {
-                EterHomeScreen(context = this)
+                EterHomeScreen()
             }
         }
     }
 }
 
 @Composable
-private fun EterHomeScreen(context: Context) {
+private fun EterHomeScreen() {
 
-    val preferences = remember(context) {
-        context.getSharedPreferences(
-            PREFS_NAME,
-            Context.MODE_PRIVATE
-        )
-    }
+    val context = LocalContext.current
 
-    var dohUrl by remember {
-        mutableStateOf(
-            preferences.getString(PREF_DOH_URL, "") ?: ""
-        )
+    var dohUrl by remember(context) {
+        mutableStateOf(DohSettings.getUrl(context) ?: "")
     }
 
     var message by remember {
@@ -175,24 +164,13 @@ private fun EterHomeScreen(context: Context) {
 
                 Button(
                     onClick = {
-                        val address = dohUrl.trim()
-                        val uri = Uri.parse(address)
-
-                        val valid =
-                            uri.scheme.equals("https", ignoreCase = true) &&
-                            !uri.host.isNullOrBlank()
-
-                        if (!valid) {
-                            message = "Enter a valid HTTPS address."
-                            messageIsError = true
-                        } else {
-                            preferences.edit()
-                                .putString(PREF_DOH_URL, address)
-                                .apply()
-
-                            dohUrl = address
+                        if (DohSettings.saveUrl(context, dohUrl)) {
+                            dohUrl = dohUrl.trim()
                             message = "DoH address saved."
                             messageIsError = false
+                        } else {
+                            message = "Enter a valid HTTPS address."
+                            messageIsError = true
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
