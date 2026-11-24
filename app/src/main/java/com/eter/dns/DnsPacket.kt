@@ -1,13 +1,9 @@
 package com.eter.dns
 
 /**
- * Zapytanie DNS odczytane z pakietu IPv4/UDP.
+ * Zapytanie DNS odczytane z pakietu IPv4/UDP lub IPv6/UDP.
  *
- * sourceAddress i sourcePort wskazują urządzenie,
- * które wysłało zapytanie.
- *
- * destinationAddress to adres wirtualnego serwera DNS
- * skonfigurowanego w interfejsie VPN.
+ * Adresy mają 4 bajty dla IPv4 i 16 bajtów dla IPv6.
  */
 data class DnsUdpQuery(
     val sourceAddress: ByteArray,
@@ -17,23 +13,38 @@ data class DnsUdpQuery(
 )
 
 /**
- * Odczyt i budowanie pakietów IPv4/UDP DNS.
+ * Odczyt i budowanie pakietów UDP DNS dla IPv4 i IPv6.
  *
- * Obsługuje niezfragmentowane pakiety IPv4,
- * w których UDP ma port docelowy 53.
+ * Obsługiwane są niezfragmentowane pakiety IPv4 oraz
+ * pakiety IPv6 z bezpośrednim nagłówkiem UDP.
+ *
+ * IPv6 Extension Headers i fragmentacja IPv6 nie są obsługiwane.
  */
 object DnsPacket {
 
     private const val IPV4_MIN_HEADER_SIZE = 20
+    private const val IPV6_HEADER_SIZE = 40
     private const val UDP_HEADER_SIZE = 8
     private const val DNS_PORT = 53
     private const val UDP_PROTOCOL = 17
 
     /**
+     * Rozpoznaje zapytanie DNS IPv4 lub IPv6.
+     */
+    fun parseUdpDns(packet: ByteArray): DnsUdpQuery? {
+        if (packet.isEmpty()) {
+            return null
+        }
+
+        return when ((packet[0].toInt() ushr 4) and 0x0F) {
+            4 -> parseIpv4UdpDns(packet)
+            6 -> parseIpv6UdpDns(packet)
+            else -> null
+        }
+    }
+
+    /**
      * Odczytuje zapytanie DNS z pakietu IPv4/UDP.
-     *
-     * Zwraca null, jeśli pakiet nie jest obsługiwanym
-     * zapytaniem DNS albo jest nieprawidłowy.
      */
     fun parseIpv4UdpDns(packet: ByteArray): DnsUdpQuery? {
         if (packet.size < IPV4_MIN_HEADER_SIZE) {
@@ -88,35 +99,98 @@ object DnsPacket {
         }
 
         val dnsLength = udpLength - UDP_HEADER_SIZE
-
         if (dnsLength < 12) {
             return null
         }
 
-        val sourceAddress = packet.copyOfRange(12, 16)
-        val destinationAddress = packet.copyOfRange(16, 20)
-
-        val dnsMessage = packet.copyOfRange(
-            udpOffset + UDP_HEADER_SIZE,
-            udpOffset + udpLength
-        )
-
         return DnsUdpQuery(
-            sourceAddress = sourceAddress,
-            destinationAddress = destinationAddress,
+            sourceAddress = packet.copyOfRange(12, 16),
+            destinationAddress = packet.copyOfRange(16, 20),
             sourcePort = sourcePort,
-            dnsMessage = dnsMessage
+            dnsMessage = packet.copyOfRange(
+                udpOffset + UDP_HEADER_SIZE,
+                udpOffset + udpLength
+            )
         )
     }
 
     /**
-     * Buduje pakiet IPv4/UDP z odpowiedzią DNS.
+     * Odczytuje zapytanie DNS z pakietu IPv6/UDP.
      *
-     * Odpowiedź ma:
-     * - źródłowy adres IP równy adresowi serwera DNS z zapytania;
-     * - docelowy adres IP równy adresowi urządzenia;
-     * - port źródłowy UDP 53;
-     * - port docelowy UDP równy portowi źródłowemu zapytania.
+     * Obsługuje wyłącznie bezpośrednie wskazanie UDP
+     * w polu Next Header nagłówka IPv6.
+     */
+    fun parseIpv6UdpDns(packet: ByteArray): DnsUdpQuery? {
+        if (packet.size < IPV6_HEADER_SIZE) {
+            return null
+        }
+
+        val version = (packet[0].toInt() ushr 4) and 0x0F
+        if (version != 6) {
+            return null
+        }
+
+        val payloadLength = readU16(packet, 4)
+        val totalLength = IPV6_HEADER_SIZE + payloadLength
+
+        if (payloadLength < UDP_HEADER_SIZE ||
+            totalLength > packet.size
+        ) {
+            return null
+        }
+
+        val nextHeader = packet[6].toInt() and 0xFF
+        if (nextHeader != UDP_PROTOCOL) {
+            return null
+        }
+
+        val udpOffset = IPV6_HEADER_SIZE
+        val sourcePort = readU16(packet, udpOffset)
+        val destinationPort = readU16(packet, udpOffset + 2)
+        val udpLength = readU16(packet, udpOffset + 4)
+
+        if (destinationPort != DNS_PORT) {
+            return null
+        }
+
+        if (udpLength < UDP_HEADER_SIZE ||
+            udpLength != payloadLength
+        ) {
+            return null
+        }
+
+        val dnsLength = udpLength - UDP_HEADER_SIZE
+        if (dnsLength < 12) {
+            return null
+        }
+
+        return DnsUdpQuery(
+            sourceAddress = packet.copyOfRange(8, 24),
+            destinationAddress = packet.copyOfRange(24, 40),
+            sourcePort = sourcePort,
+            dnsMessage = packet.copyOfRange(
+                udpOffset + UDP_HEADER_SIZE,
+                udpOffset + udpLength
+            )
+        )
+    }
+
+    /**
+     * Buduje odpowiedź DNS w odpowiednim formacie IP.
+     */
+    fun buildUdpDnsResponse(
+        query: DnsUdpQuery,
+        dnsResponse: ByteArray
+    ): ByteArray {
+        return when (query.sourceAddress.size) {
+            4 -> buildIpv4UdpDnsResponse(query, dnsResponse)
+            16 -> buildIpv6UdpDnsResponse(query, dnsResponse)
+            else -> throw IllegalArgumentException("Invalid IP address size")
+        }
+    }
+
+    /**
+     * Buduje odpowiedź IPv4/UDP DNS.
      */
     fun buildIpv4UdpDnsResponse(
         query: DnsUdpQuery,
@@ -150,19 +224,10 @@ object DnsPacket {
         // IPv4 header.
         packet[0] = 0x45
         packet[1] = 0
-
         writeU16(packet, 2, totalLength)
-
-        // Identification.
         writeU16(packet, 4, 0)
-
-        // Flags and fragment offset.
         writeU16(packet, 6, 0)
-
-        // TTL.
         packet[8] = 64
-
-        // Protocol: UDP.
         packet[9] = UDP_PROTOCOL.toByte()
 
         // Source IP: virtual DNS server.
@@ -198,7 +263,7 @@ object DnsPacket {
         )
 
         // UDP checksum with IPv4 pseudo-header.
-        val udpChecksum = calculateUdpChecksum(
+        val udpChecksum = calculateIpv4UdpChecksum(
             packet = packet,
             udpOffset = udpOffset,
             udpLength = udpLength
@@ -213,7 +278,93 @@ object DnsPacket {
         return packet
     }
 
-    private fun calculateUdpChecksum(
+    /**
+     * Buduje odpowiedź IPv6/UDP DNS.
+     */
+    fun buildIpv6UdpDnsResponse(
+        query: DnsUdpQuery,
+        dnsResponse: ByteArray
+    ): ByteArray {
+        require(query.sourceAddress.size == 16) {
+            "Invalid IPv6 source address"
+        }
+
+        require(query.destinationAddress.size == 16) {
+            "Invalid IPv6 destination address"
+        }
+
+        require(query.sourcePort in 1..65535) {
+            "Invalid UDP source port"
+        }
+
+        require(dnsResponse.size >= 12) {
+            "Invalid DNS response"
+        }
+
+        val udpLength = UDP_HEADER_SIZE + dnsResponse.size
+
+        require(udpLength <= 65535) {
+            "DNS response is too large for IPv6/UDP"
+        }
+
+        val totalLength = IPV6_HEADER_SIZE + udpLength
+        val packet = ByteArray(totalLength)
+
+        // IPv6 header.
+        packet[0] = 0x60
+        packet[1] = 0
+        packet[2] = 0
+        packet[3] = 0
+
+        writeU16(packet, 4, udpLength)
+
+        // Next Header: UDP.
+        packet[6] = UDP_PROTOCOL.toByte()
+
+        // Hop Limit.
+        packet[7] = 64
+
+        // Source IPv6: virtual DNS server.
+        query.destinationAddress.copyInto(
+            destination = packet,
+            destinationOffset = 8
+        )
+
+        // Destination IPv6: original client.
+        query.sourceAddress.copyInto(
+            destination = packet,
+            destinationOffset = 24
+        )
+
+        // UDP header.
+        val udpOffset = IPV6_HEADER_SIZE
+
+        writeU16(packet, udpOffset, DNS_PORT)
+        writeU16(packet, udpOffset + 2, query.sourcePort)
+        writeU16(packet, udpOffset + 4, udpLength)
+        writeU16(packet, udpOffset + 6, 0)
+
+        dnsResponse.copyInto(
+            destination = packet,
+            destinationOffset = udpOffset + UDP_HEADER_SIZE
+        )
+
+        // UDP checksum is mandatory for IPv6.
+        val udpChecksum = calculateIpv6UdpChecksum(
+            packet = packet,
+            udpOffset = udpOffset,
+            udpLength = udpLength
+        )
+
+        writeU16(packet, udpOffset + 6, udpChecksum)
+
+        return packet
+    }
+
+    /**
+     * Oblicza sumę kontrolną UDP z pseudo-nagłówkiem IPv4.
+     */
+    private fun calculateIpv4UdpChecksum(
         packet: ByteArray,
         udpOffset: Int,
         udpLength: Int
@@ -237,7 +388,6 @@ object DnsPacket {
         )
 
         pseudoHeaderAndUdp[9] = UDP_PROTOCOL.toByte()
-
         writeU16(pseudoHeaderAndUdp, 10, udpLength)
 
         packet.copyInto(
@@ -252,6 +402,54 @@ object DnsPacket {
             0,
             pseudoHeaderAndUdp.size
         )
+    }
+
+    /**
+     * Oblicza sumę kontrolną UDP z pseudo-nagłówkiem IPv6.
+     */
+    private fun calculateIpv6UdpChecksum(
+        packet: ByteArray,
+        udpOffset: Int,
+        udpLength: Int
+    ): Int {
+        val pseudoHeaderAndUdp = ByteArray(40 + udpLength)
+
+        // IPv6 source address.
+        packet.copyInto(
+            destination = pseudoHeaderAndUdp,
+            destinationOffset = 0,
+            startIndex = 8,
+            endIndex = 24
+        )
+
+        // IPv6 destination address.
+        packet.copyInto(
+            destination = pseudoHeaderAndUdp,
+            destinationOffset = 16,
+            startIndex = 24,
+            endIndex = 40
+        )
+
+        // UDP length (32-bit field).
+        writeU16(pseudoHeaderAndUdp, 40 - 8, udpLength)
+
+        // Next Header: UDP.
+        pseudoHeaderAndUdp[39] = UDP_PROTOCOL.toByte()
+
+        packet.copyInto(
+            destination = pseudoHeaderAndUdp,
+            destinationOffset = 40,
+            startIndex = udpOffset,
+            endIndex = udpOffset + udpLength
+        )
+
+        val result = checksum(
+            pseudoHeaderAndUdp,
+            0,
+            pseudoHeaderAndUdp.size
+        )
+
+        return if (result == 0) 0xFFFF else result
     }
 
     /**
