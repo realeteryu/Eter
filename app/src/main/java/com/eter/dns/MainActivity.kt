@@ -43,8 +43,7 @@ import androidx.core.content.ContextCompat
 
 private val EterBackground = Color(0xFF030308)
 private val EterSurface = Color(0xFF0A0A12)
-private val EterPurple = Color(0xFF6D4AFF)
-private val EterCyan = Color(0xFF00F0FF)
+private val EterAccent = Color(0xFFFF5277)
 private val EterText = Color(0xFFE0E0E0)
 private val EterMuted = Color(0xFF777788)
 
@@ -135,7 +134,7 @@ private fun EterHomeScreen() {
 
             Text(
                 text = "PRIVATE DNS  ·  ENCRYPTED  ·  MINIMAL",
-                color = EterCyan,
+                color = EterAccent,
                 fontSize = 10.sp,
                 letterSpacing = 1.5.sp,
                 fontFamily = FontFamily.Monospace,
@@ -175,7 +174,7 @@ private fun EterHomeScreen() {
                     },
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = EterPurple,
+                        containerColor = EterAccent,
                         contentColor = Color.White
                     ),
                     shape = RoundedCornerShape(10.dp)
@@ -200,7 +199,7 @@ private fun EterHomeScreen() {
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = EterSurface,
-                        contentColor = EterCyan
+                        contentColor = EterAccent
                     ),
                     shape = RoundedCornerShape(10.dp)
                 ) {
@@ -216,7 +215,7 @@ private fun EterHomeScreen() {
                     color = if (messageIsError) {
                         Color(0xFFFF647C)
                     } else {
-                        EterCyan
+                        EterAccent
                     },
                     fontSize = 12.sp
                 )
@@ -229,7 +228,7 @@ private fun EterHomeScreen() {
             ) {
                 Text(
                     text = "DNS OVER HTTPS",
-                    color = EterPurple,
+                    color = EterAccent,
                     fontSize = 11.sp,
                     letterSpacing = 1.5.sp,
                     fontFamily = FontFamily.Monospace
@@ -257,11 +256,11 @@ private fun EterHomeScreen() {
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = EterText,
                         unfocusedTextColor = EterText,
-                        focusedBorderColor = EterCyan,
-                        unfocusedBorderColor = EterPurple,
-                        focusedLabelColor = EterCyan,
+                        focusedBorderColor = EterAccent,
+                        unfocusedBorderColor = EterAccent,
+                        focusedLabelColor = EterAccent,
                         unfocusedLabelColor = EterMuted,
-                        cursorColor = EterCyan
+                        cursorColor = EterAccent
                     ),
                     shape = RoundedCornerShape(10.dp)
                 )
@@ -289,7 +288,7 @@ private fun EterHomeScreen() {
                     },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = EterPurple,
+                        containerColor = EterAccent,
                         contentColor = Color.White
                     ),
                     shape = RoundedCornerShape(10.dp)
@@ -313,7 +312,7 @@ private fun EterHomeScreen() {
 
             Text(
                 text = "PRIVACY BY DESIGN",
-                color = EterPurple,
+                color = EterAccent,
                 fontSize = 10.sp,
                 letterSpacing = 2.sp,
                 fontFamily = FontFamily.Monospace
@@ -341,10 +340,10 @@ private fun StatusCard(status: String) {
     }
 
     val indicatorColor = when (status) {
-        "Connected" -> EterCyan
-        "Starting..." -> EterCyan
+        "Connected" -> EterAccent
+        "Starting..." -> EterAccent
         "Error" -> Color(0xFFFF647C)
-        else -> EterPurple
+        else -> EterAccent
     }
 
     Card(
@@ -411,7 +410,7 @@ private fun InfoCard(
         ) {
             Text(
                 text = label,
-                color = EterPurple,
+                color = EterAccent,
                 fontSize = 10.sp,
                 letterSpacing = 1.2.sp,
                 fontFamily = FontFamily.Monospace
