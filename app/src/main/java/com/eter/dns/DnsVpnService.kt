@@ -13,6 +13,7 @@ import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import android.system.StructPollfd
+import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +42,6 @@ class DnsVpnService : VpnService() {
         flags: Int,
         startId: Int
     ): Int {
-
         when (intent?.action) {
             ACTION_STOP -> {
                 stopVpn()
@@ -74,7 +74,8 @@ class DnsVpnService : VpnService() {
                 startVpn(scope)
             }
 
-        } catch (_: Exception) {
+        } catch (exception: Exception) {
+            Log.e(TAG, "Unable to start VPN service", exception)
             DnsVpnState.setStatus("Error")
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -82,15 +83,12 @@ class DnsVpnService : VpnService() {
     }
 
     private suspend fun startVpn(scope: CoroutineScope) {
-
         var createdResolver: DohResolver? = null
         var createdInterface: ParcelFileDescriptor? = null
 
         try {
-            // Przygotowanie połączenia z serwerem DoH.
             createdResolver = DohResolverFactory.create(this)
 
-            // Utworzenie interfejsu VPN.
             createdInterface = DnsVpnConfig
                 .createBuilder(this)
                 .establish()
@@ -113,8 +111,13 @@ class DnsVpnService : VpnService() {
         } catch (exception: CancellationException) {
             throw exception
 
-        } catch (_: Exception) {
-            DnsVpnState.setStatus("Error")
+        } catch (exception: Exception) {
+            if (running) {
+                Log.e(TAG, "VPN operation failed", exception)
+                DnsVpnState.setStatus("Error")
+            } else {
+                Log.d(TAG, "VPN stopped during packet processing")
+            }
 
         } finally {
             running = false
@@ -123,8 +126,8 @@ class DnsVpnService : VpnService() {
 
             try {
                 createdInterface?.close()
-            } catch (_: IOException) {
-                // Interfejs mógł zostać już zamknięty.
+            } catch (exception: IOException) {
+                Log.w(TAG, "Unable to close VPN interface", exception)
             }
 
             if (resolver === createdResolver) {
@@ -136,7 +139,6 @@ class DnsVpnService : VpnService() {
             }
 
             if (serviceScope === scope) {
-
                 if (
                     DnsVpnState.status.value == "Connected" ||
                     DnsVpnState.status.value == "Starting..."
@@ -158,7 +160,6 @@ class DnsVpnService : VpnService() {
         dohResolver: DohResolver,
         scope: CoroutineScope
     ) {
-
         val fileDescriptor = descriptor.fileDescriptor
 
         val pollDescriptor = StructPollfd().apply {
@@ -169,7 +170,6 @@ class DnsVpnService : VpnService() {
         val pollDescriptors = arrayOf(pollDescriptor)
         val packetBuffer = ByteArray(32767)
 
-        // Ograniczenie liczby równoczesnych zapytań DNS.
         val activeRequests = Semaphore(
             MAX_CONCURRENT_DNS_REQUESTS
         )
@@ -178,10 +178,11 @@ class DnsVpnService : VpnService() {
             try {
                 pollDescriptor.revents = 0
 
-                val ready = Os.poll(
-                    pollDescriptors,
-                    1000
-                )
+                val ready = Os.poll(pollDescriptors, 1000)
+
+                if (!running) {
+                    break
+                }
 
                 if (ready <= 0) {
                     continue
@@ -212,6 +213,10 @@ class DnsVpnService : VpnService() {
                     packetBuffer.size
                 )
 
+                if (!running) {
+                    break
+                }
+
                 if (packetLength <= 0) {
                     continue
                 }
@@ -221,9 +226,8 @@ class DnsVpnService : VpnService() {
                 val query = DnsPacket.parseIpv4UdpDns(packet)
                     ?: continue
 
-                // Nie uruchamiamy kolejnego zadania,
-                // jeśli osiągnięto limit równoczesnych zapytań.
                 if (!activeRequests.tryAcquire()) {
+                    Log.w(TAG, "DNS request limit reached")
                     continue
                 }
 
@@ -235,13 +239,14 @@ class DnsVpnService : VpnService() {
                     )
                 }
 
-                // Zwolnienie miejsca także wtedy,
-                // gdy zadanie zostanie anulowane.
                 requestJob.invokeOnCompletion {
                     activeRequests.release()
                 }
 
             } catch (exception: ErrnoException) {
+                if (!running) {
+                    break
+                }
 
                 if (
                     exception.errno == OsConstants.EINTR ||
@@ -263,7 +268,6 @@ class DnsVpnService : VpnService() {
         dohResolver: DohResolver,
         descriptor: ParcelFileDescriptor
     ) {
-
         try {
             val dnsResponse = dohResolver.resolve(
                 query.dnsMessage
@@ -292,13 +296,12 @@ class DnsVpnService : VpnService() {
         } catch (exception: CancellationException) {
             throw exception
 
-        } catch (_: Exception) {
-            // Nie wysyłamy nieprawidłowej odpowiedzi DNS.
+        } catch (exception: Exception) {
+            Log.w(TAG, "DNS request failed", exception)
         }
     }
 
     private fun startForegroundCompat() {
-
         createNotificationChannel()
 
         val notificationIntent = Intent(
@@ -346,9 +349,7 @@ class DnsVpnService : VpnService() {
     }
 
     private fun createNotificationChannel() {
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-
             val channel = NotificationChannel(
                 NOTIFICATION_CHANNEL_ID,
                 "Eter VPN",
@@ -364,7 +365,6 @@ class DnsVpnService : VpnService() {
     }
 
     private fun stopVpn() {
-
         running = false
 
         DnsVpnState.setStatus("Disconnected")
@@ -380,8 +380,8 @@ class DnsVpnService : VpnService() {
 
         try {
             vpnInterface?.close()
-        } catch (_: IOException) {
-            // Interfejs mógł zostać już zamknięty.
+        } catch (exception: IOException) {
+            Log.w(TAG, "Unable to close VPN interface", exception)
         }
 
         vpnInterface = null
@@ -396,7 +396,6 @@ class DnsVpnService : VpnService() {
     }
 
     override fun onDestroy() {
-
         running = false
 
         serviceScope?.cancel()
@@ -410,8 +409,8 @@ class DnsVpnService : VpnService() {
 
         try {
             vpnInterface?.close()
-        } catch (_: IOException) {
-            // Interfejs mógł zostać już zamknięty.
+        } catch (exception: IOException) {
+            Log.w(TAG, "Unable to close VPN interface", exception)
         }
 
         vpnInterface = null
@@ -420,12 +419,13 @@ class DnsVpnService : VpnService() {
     }
 
     companion object {
-
         const val ACTION_START =
             "com.eter.dns.action.START"
 
         const val ACTION_STOP =
             "com.eter.dns.action.STOP"
+
+        private const val TAG = "EterDnsVpn"
 
         private const val NOTIFICATION_ID = 1001
 
