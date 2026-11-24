@@ -78,9 +78,7 @@ private fun EterHomeScreen() {
         mutableStateOf(false)
     }
 
-    var vpnStatus by remember {
-        mutableStateOf("Disconnected")
-    }
+    val vpnStatus by DnsVpnState.status.collectAsState()
 
     val startVpnService = {
         val intent = Intent(
@@ -95,7 +93,6 @@ private fun EterHomeScreen() {
             intent
         )
 
-        vpnStatus = "Starting..."
         message = "VPN start requested."
         messageIsError = false
     }
@@ -108,7 +105,6 @@ private fun EterHomeScreen() {
             if (result.resultCode == Activity.RESULT_OK) {
                 startVpnService()
             } else {
-                vpnStatus = "Disconnected"
                 message = "VPN permission was not granted."
                 messageIsError = true
             }
@@ -198,7 +194,6 @@ private fun EterHomeScreen() {
 
                         context.startService(intent)
 
-                        vpnStatus = "Disconnected"
                         message = "VPN stop requested."
                         messageIsError = false
                     },
@@ -337,7 +332,20 @@ private fun EterHomeScreen() {
 
 @Composable
 private fun StatusCard(status: String) {
-    val isStarting = status == "Starting..."
+
+    val indicatorText = when (status) {
+        "Connected" -> "ON"
+        "Starting..." -> "..."
+        "Error" -> "ERR"
+        else -> "OFF"
+    }
+
+    val indicatorColor = when (status) {
+        "Connected" -> EterCyan
+        "Starting..." -> EterCyan
+        "Error" -> Color(0xFFFF647C)
+        else -> EterPurple
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -373,8 +381,8 @@ private fun StatusCard(status: String) {
             }
 
             Text(
-                text = if (isStarting) "..." else "OFF",
-                color = if (isStarting) EterCyan else EterPurple,
+                text = indicatorText,
+                color = indicatorColor,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace
