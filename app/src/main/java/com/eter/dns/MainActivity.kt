@@ -44,8 +44,10 @@ import androidx.core.content.ContextCompat
 private val EterBackground = Color(0xFF030308)
 private val EterSurface = Color(0xFF0A0A12)
 private val EterAccent = Color(0xFFFF5277)
+private val EterCyan = Color(0xFF00E5F0)
 private val EterText = Color(0xFFE0E0E0)
 private val EterMuted = Color(0xFF777788)
+private val EterError = Color(0xFFFF647C)
 
 class MainActivity : ComponentActivity() {
 
@@ -134,7 +136,7 @@ private fun EterHomeScreen() {
 
             Text(
                 text = "PRIVATE DNS  ·  ENCRYPTED  ·  MINIMAL",
-                color = EterAccent,
+                color = EterCyan,
                 fontSize = 10.sp,
                 letterSpacing = 1.5.sp,
                 fontFamily = FontFamily.Monospace,
@@ -199,7 +201,7 @@ private fun EterHomeScreen() {
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = EterSurface,
-                        contentColor = EterAccent
+                        contentColor = EterCyan
                     ),
                     shape = RoundedCornerShape(10.dp)
                 ) {
@@ -213,9 +215,9 @@ private fun EterHomeScreen() {
                 Text(
                     text = message,
                     color = if (messageIsError) {
-                        Color(0xFFFF647C)
+                        EterError
                     } else {
-                        EterAccent
+                        EterCyan
                     },
                     fontSize = 12.sp
                 )
@@ -256,11 +258,11 @@ private fun EterHomeScreen() {
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = EterText,
                         unfocusedTextColor = EterText,
-                        focusedBorderColor = EterAccent,
+                        focusedBorderColor = EterCyan,
                         unfocusedBorderColor = EterAccent,
-                        focusedLabelColor = EterAccent,
+                        focusedLabelColor = EterCyan,
                         unfocusedLabelColor = EterMuted,
-                        cursorColor = EterAccent
+                        cursorColor = EterCyan
                     ),
                     shape = RoundedCornerShape(10.dp)
                 )
@@ -340,9 +342,9 @@ private fun StatusCard(status: String) {
     }
 
     val indicatorColor = when (status) {
-        "Connected" -> EterAccent
-        "Starting..." -> EterAccent
-        "Error" -> Color(0xFFFF647C)
+        "Connected" -> EterCyan
+        "Starting..." -> EterCyan
+        "Error" -> EterError
         else -> EterAccent
     }
 
