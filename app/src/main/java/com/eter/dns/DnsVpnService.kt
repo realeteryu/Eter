@@ -24,17 +24,16 @@ import java.io.IOException
 
 class DnsVpnService : VpnService() {
 
-    private val serviceScope =
-        CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
     private val writeLock = Any()
 
     @Volatile
     private var running = false
 
+    private var serviceScope: CoroutineScope? = null
+    private var vpnJob: Job? = null
+
     private var vpnInterface: ParcelFileDescriptor? = null
     private var resolver: DohResolver? = null
-    private var vpnJob: Job? = null
 
     override fun onStartCommand(
         intent: Intent?,
@@ -49,11 +48,8 @@ class DnsVpnService : VpnService() {
             }
 
             ACTION_START, null -> {
-                if (!running && vpnJob == null) {
-                    startForegroundCompat()
-                    vpnJob = serviceScope.launch {
-                        startVpn()
-                    }
+                if (vpnJob?.isActive != true) {
+                    startVpnService()
                 }
             }
         }
@@ -61,15 +57,38 @@ class DnsVpnService : VpnService() {
         return START_NOT_STICKY
     }
 
-    private suspend fun startVpn() {
+    private fun startVpnService() {
+        try {
+            startForegroundCompat()
+
+            DnsVpnState.setStatus("Starting...")
+
+            val scope = CoroutineScope(
+                SupervisorJob() + Dispatchers.IO
+            )
+
+            serviceScope = scope
+
+            vpnJob = scope.launch {
+                startVpn(scope)
+            }
+
+        } catch (_: Exception) {
+            DnsVpnState.setStatus("Error")
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
+    }
+
+    private suspend fun startVpn(scope: CoroutineScope) {
         var createdResolver: DohResolver? = null
         var createdInterface: ParcelFileDescriptor? = null
 
         try {
-            // Resolver i bootstrap powstają przed uruchomieniem VPN.
+            // Przygotowanie DoH przed ustanowieniem tunelu.
             createdResolver = DohResolverFactory.create(this)
 
-            // Konfigurujemy i ustanawiamy interfejs VPN.
+            // Utworzenie interfejsu VPN.
             createdInterface = DnsVpnConfig
                 .createBuilder(this)
                 .establish()
@@ -79,19 +98,22 @@ class DnsVpnService : VpnService() {
 
             resolver = createdResolver
             vpnInterface = createdInterface
-            running = true
 
-            // Rozpoczynamy obsługę pakietów.
+            running = true
+            DnsVpnState.setStatus("Connected")
+
             processPackets(
                 descriptor = createdInterface,
-                dohResolver = createdResolver
+                dohResolver = createdResolver,
+                scope = scope
             )
 
         } catch (exception: CancellationException) {
             throw exception
 
-        } catch (exception: Exception) {
-            // Nie zapisujemy adresu DoH ani zapytań DNS w logach.
+        } catch (_: Exception) {
+            DnsVpnState.setStatus("Error")
+
         } finally {
             running = false
 
@@ -110,16 +132,28 @@ class DnsVpnService : VpnService() {
                 vpnInterface = null
             }
 
-            vpnJob = null
+            // Nie nadpisujemy stanu, jeśli usługa została
+            // zatrzymana ręcznie albo przez system.
+            if (serviceScope === scope) {
+                if (DnsVpnState.status.value == "Connected" ||
+                    DnsVpnState.status.value == "Starting..."
+                ) {
+                    DnsVpnState.setStatus("Disconnected")
+                }
 
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+                serviceScope = null
+                vpnJob = null
+
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
         }
     }
 
     private suspend fun processPackets(
         descriptor: ParcelFileDescriptor,
-        dohResolver: DohResolver
+        dohResolver: DohResolver,
+        scope: CoroutineScope
     ) {
         val fileDescriptor = descriptor.fileDescriptor
 
@@ -129,7 +163,6 @@ class DnsVpnService : VpnService() {
         }
 
         val pollDescriptors = arrayOf(pollDescriptor)
-
         val packetBuffer = ByteArray(32767)
 
         while (running) {
@@ -168,7 +201,7 @@ class DnsVpnService : VpnService() {
                 val query = DnsPacket.parseIpv4UdpDns(packet)
                     ?: continue
 
-                serviceScope.launch {
+                scope.launch {
                     processDnsQuery(
                         query = query,
                         dohResolver = dohResolver,
@@ -219,8 +252,8 @@ class DnsVpnService : VpnService() {
                 }
             }
 
-        } catch (_: CancellationException) {
-            throw CancellationException()
+        } catch (exception: CancellationException) {
+            throw exception
 
         } catch (_: Exception) {
             // Nie wysyłamy nieprawidłowej odpowiedzi DNS.
@@ -287,7 +320,13 @@ class DnsVpnService : VpnService() {
     private fun stopVpn() {
         running = false
 
-        serviceScope.cancel()
+        DnsVpnState.setStatus("Disconnected")
+
+        serviceScope?.cancel()
+        serviceScope = null
+
+        vpnJob?.cancel()
+        vpnJob = null
 
         resolver?.close()
         resolver = null
@@ -310,7 +349,12 @@ class DnsVpnService : VpnService() {
 
     override fun onDestroy() {
         running = false
-        serviceScope.cancel()
+
+        serviceScope?.cancel()
+        serviceScope = null
+
+        vpnJob?.cancel()
+        vpnJob = null
 
         resolver?.close()
         resolver = null
