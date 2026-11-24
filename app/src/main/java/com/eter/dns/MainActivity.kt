@@ -1,8 +1,13 @@
 package com.eter.dns
 
+import android.app.Activity
+import android.content.Intent
+import android.net.VpnService
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,6 +39,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 
 private val EterBackground = Color(0xFF030308)
 private val EterSurface = Color(0xFF0A0A12)
@@ -60,7 +66,7 @@ private fun EterHomeScreen() {
 
     val context = LocalContext.current
 
-    var dohUrl by remember(context) {
+    var dohUrl by remember {
         mutableStateOf(DohSettings.getUrl(context) ?: "")
     }
 
@@ -71,6 +77,42 @@ private fun EterHomeScreen() {
     var messageIsError by remember {
         mutableStateOf(false)
     }
+
+    var vpnStatus by remember {
+        mutableStateOf("Disconnected")
+    }
+
+    val startVpnService = {
+        val intent = Intent(
+            context,
+            DnsVpnService::class.java
+        ).apply {
+            action = DnsVpnService.ACTION_START
+        }
+
+        ContextCompat.startForegroundService(
+            context,
+            intent
+        )
+
+        vpnStatus = "Starting..."
+        message = "VPN start requested."
+        messageIsError = false
+    }
+
+    val vpnPermissionLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.StartActivityForResult()
+        ) { result ->
+
+            if (result.resultCode == Activity.RESULT_OK) {
+                startVpnService()
+            } else {
+                vpnStatus = "Disconnected"
+                message = "VPN permission was not granted."
+                messageIsError = true
+            }
+        }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -106,7 +148,84 @@ private fun EterHomeScreen() {
 
             Spacer(modifier = Modifier.height(36.dp))
 
-            StatusCard()
+            StatusCard(status = vpnStatus)
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = {
+                        if (dohUrl.isBlank()) {
+                            message = "Enter and save a DoH address first."
+                            messageIsError = true
+                        } else if (!DohSettings.saveUrl(context, dohUrl)) {
+                            message = "Enter a valid HTTPS DoH address."
+                            messageIsError = true
+                        } else {
+                            val permissionIntent =
+                                VpnService.prepare(context)
+
+                            if (permissionIntent != null) {
+                                vpnPermissionLauncher.launch(
+                                    permissionIntent
+                                )
+                            } else {
+                                startVpnService()
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EterPurple,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("CONNECT")
+                }
+
+                Button(
+                    onClick = {
+                        val intent = Intent(
+                            context,
+                            DnsVpnService::class.java
+                        ).apply {
+                            action = DnsVpnService.ACTION_STOP
+                        }
+
+                        context.startService(intent)
+
+                        vpnStatus = "Disconnected"
+                        message = "VPN stop requested."
+                        messageIsError = false
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EterSurface,
+                        contentColor = EterCyan
+                    ),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("DISCONNECT")
+                }
+            }
+
+            if (message.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = message,
+                    color = if (messageIsError) {
+                        Color(0xFFFF647C)
+                    } else {
+                        EterCyan
+                    },
+                    fontSize = 12.sp
+                )
+            }
 
             Spacer(modifier = Modifier.height(24.dp))
 
@@ -185,20 +304,6 @@ private fun EterHomeScreen() {
                         letterSpacing = 1.sp
                     )
                 }
-
-                if (message.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Text(
-                        text = message,
-                        color = if (messageIsError) {
-                            Color(0xFFFF647C)
-                        } else {
-                            EterCyan
-                        },
-                        fontSize = 12.sp
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -231,7 +336,9 @@ private fun EterHomeScreen() {
 }
 
 @Composable
-private fun StatusCard() {
+private fun StatusCard(status: String) {
+    val isStarting = status == "Starting..."
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
@@ -258,7 +365,7 @@ private fun StatusCard() {
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "Disconnected",
+                    text = status,
                     color = EterText,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold
@@ -266,8 +373,8 @@ private fun StatusCard() {
             }
 
             Text(
-                text = "OFF",
-                color = EterPurple,
+                text = if (isStarting) "..." else "OFF",
+                color = if (isStarting) EterCyan else EterPurple,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace
