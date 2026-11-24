@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -51,10 +54,8 @@ private val EterMuted = Color(0xFF777788)
 private val EterError = Color(0xFFFF647C)
 
 class MainActivity : ComponentActivity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         setContent {
             MaterialTheme {
                 EterHomeScreen()
@@ -65,24 +66,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun EterHomeScreen() {
-
     val context = LocalContext.current
-
     var dohUrl by remember {
         mutableStateOf(DohSettings.getUrl(context) ?: "")
     }
-
-    var message by remember {
-        mutableStateOf("")
-    }
-
-    var messageIsError by remember {
-        mutableStateOf(false)
-    }
-
-    var isStopping by remember {
-        mutableStateOf(false)
-    }
+    var message by remember { mutableStateOf("") }
+    var messageIsError by remember { mutableStateOf(false) }
+    var isStopping by remember { mutableStateOf(false) }
 
     val vpnStatus by DnsVpnState.status.collectAsState()
 
@@ -100,11 +90,7 @@ private fun EterHomeScreen() {
             action = DnsVpnService.ACTION_START
         }
 
-        ContextCompat.startForegroundService(
-            context,
-            intent
-        )
-
+        ContextCompat.startForegroundService(context, intent)
         message = ""
     }
 
@@ -112,7 +98,6 @@ private fun EterHomeScreen() {
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.StartActivityForResult()
         ) { result ->
-
             if (result.resultCode == Activity.RESULT_OK) {
                 startVpnService()
             } else {
@@ -143,15 +128,14 @@ private fun EterHomeScreen() {
                 .padding(horizontal = 24.dp, vertical = 36.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-
-            Spacer(modifier = Modifier.height(36.dp))
+            Spacer(Modifier.height(36.dp))
 
             GlitchLogo()
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(Modifier.height(8.dp))
 
             Text(
-                text = "PRIVATE DNS  ·  ENCRYPTED  ·  MINIMAL",
+                "PRIVATE DNS  ·  ENCRYPTED  ·  MINIMAL",
                 color = EterAccent,
                 fontSize = 10.sp,
                 letterSpacing = 1.5.sp,
@@ -159,11 +143,11 @@ private fun EterHomeScreen() {
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(36.dp))
+            Spacer(Modifier.height(36.dp))
 
             StatusCard(status = vpnStatus)
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(Modifier.height(18.dp))
 
             Button(
                 onClick = {
@@ -179,16 +163,13 @@ private fun EterHomeScreen() {
                         }
 
                         context.startService(intent)
-
                     } else {
                         if (dohUrl.isBlank()) {
                             message = "Enter and save a DoH address first."
                             messageIsError = true
-
                         } else if (!DohSettings.saveUrl(context, dohUrl)) {
                             message = "Enter a valid HTTPS DoH address."
                             messageIsError = true
-
                         } else {
                             val permissionIntent =
                                 VpnService.prepare(context)
@@ -223,16 +204,13 @@ private fun EterHomeScreen() {
                 ),
                 shape = RoundedCornerShape(10.dp),
                 border = if (isConnected) {
-                    androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        EterAccent
-                    )
+                    BorderStroke(1.dp, EterAccent)
                 } else {
                     null
                 }
             ) {
                 Text(
-                    text = buttonText,
+                    buttonText,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 2.sp
@@ -240,10 +218,10 @@ private fun EterHomeScreen() {
             }
 
             if (message.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(Modifier.height(12.dp))
 
                 Text(
-                    text = message,
+                    message,
                     color = if (messageIsError) {
                         EterError
                     } else {
@@ -254,20 +232,18 @@ private fun EterHomeScreen() {
                 )
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(Modifier.height(28.dp))
 
-            Column(
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Column(Modifier.fillMaxWidth()) {
                 Text(
-                    text = "DNS OVER HTTPS",
+                    "DNS OVER HTTPS",
                     color = EterAccent,
                     fontSize = 11.sp,
                     letterSpacing = 1.5.sp,
                     fontFamily = FontFamily.Monospace
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(Modifier.height(10.dp))
 
                 OutlinedTextField(
                     value = dohUrl,
@@ -277,9 +253,7 @@ private fun EterHomeScreen() {
                     },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = {
-                        Text("DoH endpoint")
-                    },
+                    label = { Text("DoH endpoint") },
                     placeholder = {
                         Text("https://example.com/...")
                     },
@@ -298,15 +272,15 @@ private fun EterHomeScreen() {
                     shape = RoundedCornerShape(10.dp)
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(Modifier.height(8.dp))
 
                 Text(
-                    text = "Enter your complete HTTPS DoH address. No fixed path is required.",
+                    "Complete HTTPS DoH endpoint. No fixed path required.",
                     color = EterMuted,
-                    fontSize = 11.sp
+                    fontSize = 10.sp
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(Modifier.height(14.dp))
 
                 Button(
                     onClick = {
@@ -327,41 +301,41 @@ private fun EterHomeScreen() {
                         contentColor = EterAccent
                     ),
                     shape = RoundedCornerShape(10.dp),
-                    border = androidx.compose.foundation.BorderStroke(
+                    border = BorderStroke(
                         1.dp,
                         EterAccent.copy(alpha = 0.65f)
                     )
                 ) {
                     Text(
-                        text = "SAVE DoH ADDRESS",
+                        "SAVE DoH ADDRESS",
                         letterSpacing = 1.5.sp,
                         fontSize = 12.sp
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(Modifier.height(24.dp))
 
             InfoCard(
                 label = "NETWORK MODE",
                 value = "DNS only",
-                description = "No general traffic routing"
+                description = "Only DNS traffic is routed"
             )
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
 
             Text(
-                text = "PRIVACY BY DESIGN",
+                "PRIVACY BY DESIGN",
                 color = EterAccent,
                 fontSize = 10.sp,
                 letterSpacing = 2.sp,
                 fontFamily = FontFamily.Monospace
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(Modifier.height(8.dp))
 
             Text(
-                text = "ETER DNS",
+                "ETER DNS",
                 color = EterMuted,
                 fontSize = 11.sp
             )
@@ -371,12 +345,9 @@ private fun EterHomeScreen() {
 
 @Composable
 private fun GlitchLogo() {
-
-    Box(
-        contentAlignment = Alignment.Center
-    ) {
+    Box(contentAlignment = Alignment.Center) {
         Text(
-            text = "ETER",
+            "ETER",
             modifier = Modifier.offset(x = 1.5.dp, y = 1.dp),
             color = EterAccent.copy(alpha = 0.75f),
             fontSize = 38.sp,
@@ -385,7 +356,7 @@ private fun GlitchLogo() {
         )
 
         Text(
-            text = "ETER",
+            "ETER",
             modifier = Modifier.offset(x = (-1).dp, y = (-0.5).dp),
             color = Color.White,
             fontSize = 38.sp,
@@ -397,7 +368,6 @@ private fun GlitchLogo() {
 
 @Composable
 private fun StatusCard(status: String) {
-
     val indicatorText = when (status) {
         "Connected" -> "ON"
         "Starting..." -> "CONNECTING"
@@ -406,8 +376,7 @@ private fun StatusCard(status: String) {
     }
 
     val indicatorColor = when (status) {
-        "Connected" -> EterAccent
-        "Starting..." -> EterAccent
+        "Connected", "Starting..." -> EterAccent
         "Error" -> EterError
         else -> EterMuted
     }
@@ -428,30 +397,44 @@ private fun StatusCard(status: String) {
         ) {
             Column {
                 Text(
-                    text = "CONNECTION STATUS",
+                    "CONNECTION STATUS",
                     color = EterMuted,
                     fontSize = 10.sp,
                     letterSpacing = 1.sp,
                     fontFamily = FontFamily.Monospace
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(Modifier.height(8.dp))
 
                 Text(
-                    text = status,
+                    status,
                     color = EterText,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold
                 )
             }
 
-            Text(
-                text = indicatorText,
-                color = indicatorColor,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .background(
+                            color = indicatorColor,
+                            shape = CircleShape
+                        )
+                )
+
+                Text(
+                    indicatorText,
+                    color = indicatorColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
         }
     }
 }
@@ -475,26 +458,26 @@ private fun InfoCard(
                 .padding(18.dp)
         ) {
             Text(
-                text = label,
+                label,
                 color = EterAccent,
                 fontSize = 10.sp,
                 letterSpacing = 1.2.sp,
                 fontFamily = FontFamily.Monospace
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(Modifier.height(8.dp))
 
             Text(
-                text = value,
+                value,
                 color = EterText,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(Modifier.height(4.dp))
 
             Text(
-                text = description,
+                description,
                 color = EterMuted,
                 fontSize = 12.sp
             )
