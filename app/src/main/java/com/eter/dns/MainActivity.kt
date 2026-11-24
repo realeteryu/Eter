@@ -136,7 +136,7 @@ private fun EterHomeScreen() {
 
             Text(
                 text = "PRIVATE DNS  ·  ENCRYPTED  ·  MINIMAL",
-                color = EterCyan,
+                color = EterAccent,
                 fontSize = 10.sp,
                 letterSpacing = 1.5.sp,
                 fontFamily = FontFamily.Monospace,
@@ -214,10 +214,11 @@ private fun EterHomeScreen() {
 
                 Text(
                     text = message,
-                    color = if (messageIsError) {
-                        EterError
-                    } else {
-                        EterCyan
+                    color = when {
+                        messageIsError -> EterError
+                        message == "VPN start requested." ||
+                            message == "VPN stop requested." -> EterCyan
+                        else -> EterAccent
                     },
                     fontSize = 12.sp
                 )
@@ -258,11 +259,11 @@ private fun EterHomeScreen() {
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = EterText,
                         unfocusedTextColor = EterText,
-                        focusedBorderColor = EterCyan,
+                        focusedBorderColor = EterAccent,
                         unfocusedBorderColor = EterAccent,
-                        focusedLabelColor = EterCyan,
+                        focusedLabelColor = EterAccent,
                         unfocusedLabelColor = EterMuted,
-                        cursorColor = EterCyan
+                        cursorColor = EterAccent
                     ),
                     shape = RoundedCornerShape(10.dp)
                 )
