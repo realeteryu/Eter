@@ -1,9 +1,13 @@
 
 # Eter
 
+![Android](https://img.shields.io/badge/Android-API%2024%2B-3DDC84?logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?logo=kotlin&logoColor=white)
+![License](https://img.shields.io/badge/License-Apache%202.0-blue)
+
 A minimal DNS over HTTPS (DoH) client for Android.
 
-Eter routes DNS traffic through a VPN interface and forwards DNS queries to a user-configured HTTPS endpoint.
+Eter routes DNS traffic through an Android VPN interface and forwards queries to a user-configured HTTPS endpoint.
 
 ## Features
 
@@ -35,6 +39,10 @@ Eter does not include predefined DNS providers or filtering rules. DNS filtering
 
 ## Limitations
 
-- DNS traffic only; other traffic is not routed through the VPN.
+- Only DNS traffic is routed through the VPN.
 - IPv4 and IPv6 UDP DNS packets are supported.
 - IPv6 extension headers and fragmented IP packets are not currently supported.
+
+## License
+
+Eter is licensed under the [Apache License 2.0](LICENSE).
