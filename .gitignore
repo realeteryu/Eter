@@ -1,0 +1,40 @@
+
+# Gradle
+.gradle/
+build/
+**/build/
+
+# Local configuration
+local.properties
+*.local
+
+# Android Studio
+.idea/
+*.iml
+*.ipr
+*.iws
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Compiled files
+*.class
+*.apk
+*.aab
+*.dex
+
+# Signing keys and credentials
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# OS-generated files
+.DS_Store
+Thumbs.db
