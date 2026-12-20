@@ -1,3 +1,4 @@
+
 package com.eter.dns
 
 import android.net.VpnService
@@ -49,6 +50,8 @@ class DohResolver(
             .writeTimeout(10, TimeUnit.SECONDS)
             .callTimeout(15, TimeUnit.SECONDS)
             .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
+            .followRedirects(false)
+            .followSslRedirects(false)
             .build()
     }
 
