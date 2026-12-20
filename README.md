@@ -5,6 +5,8 @@
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?logo=kotlin&logoColor=white)
 ![License](https://img.shields.io/badge/License-Apache%202.0-blue)
 
+[![Get it on Obtainium](https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png)](obtainium://app/https://github.com/realeteryu/Eter)
+
 A minimal DNS over HTTPS (DoH) client for Android.
 
 Eter routes DNS traffic through an Android VPN interface and forwards queries to a user-configured HTTPS endpoint.
@@ -26,7 +28,7 @@ Eter routes DNS traffic through an Android VPN interface and forwards queries to
 
 Download the latest APK from [GitHub Releases](../../releases).
 
-Install `.apk file` on your Android device.
+Install the APK on your Android device.
 
 ## Configuration
 
