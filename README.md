@@ -22,7 +22,7 @@ Eter routes DNS traffic through a VPN interface and forwards DNS queries to a us
 
 Download the latest APK from [GitHub Releases](../../releases).
 
-Install `Eter-1.0.0.apk` on your Android device.
+Install `.apk file` on your Android device.
 
 ## Configuration
 
