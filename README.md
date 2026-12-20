@@ -5,8 +5,11 @@
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?logo=kotlin&logoColor=white)
 ![License](https://img.shields.io/badge/License-Apache%202.0-blue)
 
-
 [![Get it on Obtainium](https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png)](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522com.eter.dns%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Frealeteryu%252FEter%2522%252C%2522author%2522%253A%2522Eteryu%2522%252C%2522name%2522%253A%2522Eter%2522%257D)
+
+<p align="center">
+  <img src="https://storage.waw.cloud.ovh.net/v1/AUTH_74714a37e6e24c7fb695d79be309da62/101010public/media_attachments/files/117/696/178/118/348/578/original/702aafc73c816b76.png" width="320" alt="Eter Android app — connected DNS over HTTPS interface">
+</p>
 
 A minimal DNS over HTTPS (DoH) client for Android.
 
